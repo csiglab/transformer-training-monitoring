@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transformer Training Monitor</title>
+    <!-- Use Google Fonts for a tech look -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-body: #0f1115;
+            --bg-card: #161b22;
+            --bg-panel: #0d1117;
+            --border-color: #30363d;
+            --accent-primary: #58a6ff;
+            --accent-secondary: #238636;
+            --accent-danger: #da3633;
+            --accent-warning: #d29922;
+            --text-main: #c9d1d9;
+            --text-muted: #8b949e;
+            --chart-line-loss: #f78166;
+            --chart-line-acc: #3fb950;
+            --glow-primary: 0 0 10px rgba(88, 166, 255, 0.3);
+            --font-main: 'Inter', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            font-family: var(--font-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* --- Header --- */
+        header {
+            height: 60px;
+            background-color: var(--bg-card);
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            z-index: 10;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-weight: 600;
+            font-size: 1.1rem;
+            color: var(--text-main);
+        }
+
+        .brand-icon {
+            width: 24px;
+            height: 24px;
+            background: linear-gradient(135deg, var(--accent-primary), #8a2be2);
+            border-radius: 6px;
+            position: relative;
+        }
+        
+        .brand-icon::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 12px;
+            background: var(--bg-card);
+            clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+        }
+
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+            background: rgba(88, 166, 255, 0.15);
+            color: var(--accent-primary);
+            border: 1px solid rgba(88, 166, 255, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .status-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: var(--accent-primary);
+            animation: pulse 2s infinite;
+        }
+
+        .btn {
+            background: var(--bg-panel);
+            border: 1px solid var(--border-color);
+            color: var(--text-main);
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn:hover {
+            background: var(--border-color);
+        }
+
+        .btn-primary {
+            background: var(--accent-secondary);
+            border-color: rgba(255,255,255,0.1);
+            color: white;
+            box-shadow: 0 0 10px rgba(35, 134, 54, 0.4);
+        }
+
+        .btn-primary:hover {
+            background: #2ea043;
+        }
+
+        .btn-danger {
+            background: var(--accent-danger);
+            border-color: rgba(255,255,255,0.1);
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #f85149;
+        }
+
+        /* --- Main Layout --- */
+        main {
+            flex: 1;
+            padding: 24px;
+            display: grid;
+            grid-template-columns: 280px 1fr 320px;
+            grid-template-rows: 140px 1fr;
+            gap: 24px;
+            overflow-y: auto;
+        }
+
+        /* --- Cards/Panels --- */
+        .card {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .card-header {
+            padding: 12px 16px;
+            background-color: rgba(255,255,255,0.03);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* --- Top Metric Cards --- */
+        .metric-grid {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 24px;
+            height: 100%;
+        }
+
+        .metric-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .metric-title {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .metric-value {
+            font-family: var(--font-mono);
+            font-size: 2rem;
+            font-weight: 500;
+            color: var(--text-main);
+        }
+
+        .metric-trend {
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        
+        .trend-up { color: var(--chart-line-acc); }
+        .trend-down { color: var(--chart-line-loss); }
+
+        /* --- Hyperparameters Panel --- */
+        .hyperparams-panel {
+            grid-column: 1 / 2;
+            grid-row: 2 / 3;
+            overflow-y: auto;
+        }
+
+        .param-row {
+            padding: 12px 16px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .param-label {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        .param-value {
+            font-family: var(--font-mono);
+            font-size: 0.9rem;
+            color: var(--accent-primary);
+        }
+
+        /* --- Main Charts Area --- */
+        .charts-panel {
+            grid-column: 2 / 3;
+            grid-row: 2 / 3;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .chart-container {
+            flex: 1;
+            position: relative;
+            min-height: 250px;
+            background: rgba(0,0,0,0.2);
+            border-radius: 6px;
+            padding: 10px;
+        }
+        
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        /* --- Logs & System Panel --- */
+        .logs-panel {
+            grid-column: 3 / 4;
+            grid-row: 2 / 3;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .logs-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            line-height: 1.5;
+        }
+
+        .log-entry {
+            margin-bottom: 8px;
+            border-left: 2px solid var(--border-color);
+            padding-left: 8px;
+        }
+
+        .log-time {
+            color: var(--text-muted);
+            opacity: 0.6;
+        }
+        
+        .log-info { color: var(--accent-primary); }
+        .log-warn { color: var(--accent-warning); }
+        .log-error { color: var(--accent-danger); }
+
+        .system-resources {
+            height: 200px;
+            border-top: 1px solid var(--border-color);
+            padding: 16px;
+        }
+
+        .resource-row {
+            margin-bottom: 16px;
+        }
+
+        .resource-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+            margin-bottom: 6px;
+        }
+
+        .progress-bg {
+            height: 6px;
+            background: var(--bg-panel);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--accent-primary);
+            width: 0%;
+            transition: width 0.5s ease;
+        }
+
+        .progress-fill.gpu { background: linear-gradient(90deg, #238636, #3fb950); }
+        .progress-fill.vram { background: linear-gradient(90deg, #d29922, #e3b341); }
+        .progress-fill.temp { background: linear-gradient(90deg, #da3633, #f85149); }
+
+        /* --- Toast Notification --- */
+        #toast-container {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            z-index: 100;
+        }
+
+        .toast {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--accent-primary);
+            padding: 12px 16px;
+            border-radius: 4px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            font-size: 0.9rem;
+            color: var(--text-main);
+            transform: translateX(120%);
+            transition: transform 0.3s cubic-bezier(0.18, 0.89, 0.32, 1.28);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .toast.visible {
+            transform: translateX(0);
+        }
+
+        /* --- Animations --- */
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(88, 166, 255, 0.7); }
+            70% { box-shadow: 0 0 0 6px rgba(88, 166, 255, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(88, 166, 255, 0); }
+        }
+
+        @media (max-width: 1024px) {
+            main {
+                grid-template-columns: 1fr 1fr;
+                grid-template-rows: auto auto 1fr;
+            }
+            .metric-grid { grid-column: 1 / -1; grid-template-columns: repeat(2, 1fr); }
+            .hyperparams-panel { grid-column: 1 / 2; grid-row: 2 / 3; }
+            .charts-panel { grid-column: 2 / 3; grid-row: 2 / 4; }
+            .logs-panel { grid-column: 1 / 2; grid-row: 3 / 4; }
+        }
+
+        @media (max-width: 768px) {
+            main { display: flex; flex-direction: column; overflow-y: scroll; height: auto; }
+            .metric-grid { grid-template-columns: 1fr; }
+            .chart-container { min-height: 200px; }
+            body { overflow-y: auto; height: auto; }
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <div class="brand-icon"></div>
+        <span>NeuroTrain <span style="font-weight:300; opacity:0.7">v2.4</span></span>
+    </div>
+    
+    <div class="header-controls">
+        <div class="status-badge" id="status-badge">
+            <div class="status-indicator" id="status-dot"></div>
+            <span id="status-text">Idle</span>
+        </div>
+        <button class="btn" id="btn-save">
+            <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M2.75 1.5a.25.25 0 0 0-.25.25v11.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6H9.75A1.75 1.75 0 0 1 8 4.25V1.5H2.75zm5.75.56v2.19c0 .138.112.25.25.25h2.19L8.5 2.06zM2 1.75C2 .784 2.784 0 3.75 0h4.872c.456 0 .889.181 1.21.504l3.164 3.164a1.75 1.75 0 0 1 .504 1.21v8.372c0 .966-.784 1.75-1.75 1.75H3.75A1.75 1.75 0 0 1 2 13.25V1.75z"/></svg>
+            Save Model
+        </button>
+        <button class="btn btn-primary" id="btn-start">
+            <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M10.804 8 5 4.633v6.734L10.804 8zm.792-.696a.802.802 0 0 1 0 1.392l-6.363 3.692C4.713 12.69 4 12.345 4 11.692V4.308c0-.653.713-.998 1.233-.696l6.363 3.692z"/></svg>
+            Start Training
+        </button>
+        <button class="btn btn-danger" id="btn-stop" style="display:none;">
+            <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M5 3.5h6A1.5 1.5 0 0 1 12.5 5v6a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 11V5A1.5 1.5 0 0 1 5 3.5z"/></svg>
+            Stop
+        </button>
+    </div>
+</header>
+
+<main>
+    <!-- Top Metrics -->
+    <div class="metric-grid">
+        <div class="metric-card">
+            <div>
+                <div class="metric-title">Current Epoch</div>
+                <div class="metric-value" id="val-epoch">0/10</div>
+            </div>
+            <div class="metric-trend trend-up">
+                <svg width="12" height="12" fill="currentColor" viewBox="0 0 16 16"><path d="M8 12a.5.5 0 0 0 .5-.5V5.707l2.146 2.147a.5.5 0 0 0 .708-.708l-3-3a.5.5 0 0 0-.708 0l-3 3a.5.5 0 1 0 .708.708L7.5 5.707V11.5a.5.5 0 0 0 .5.5z"/></svg>
+                <span>0% Complete</span>
+            </div>
+        </div>
+        <div class="metric-card">
+            <div>
+                <div class="metric-title">Loss (CrossEntropy)</div>
+                <div class="metric-value" id="val-loss">--</div>
+            </div>
+            <div class="metric-trend trend-down">
+                <span>Target: 1.45</span>
+            </div>
+        </div>
+        <div class="metric-card">
+            <div>
+                <div class="metric-title">Learning Rate</div>
+                <div class="metric-value" id="val-lr">0.0001</div>
+            </div>
+            <div class="metric-trend">
+                <span>Schedule: Cosine</span>
+            </div>
+        </div>
+        <div class="metric-card">
+            <div>
+                <div class="metric-title">Tokens/Sec</div>
+                <div class="metric-value" id="val-speed">0</div>
+            </div>
+            <div class="metric-trend trend-up">
+                <span>Throughput</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Left: Hyperparameters -->
+    <aside class="card hyperparams-panel">
+        <div class="card-header">Hyperparameters</div>
+        <div class="param-row">
+            <span class="param-label">Model</span>
+            <span class="param-value">GPT-2 Small</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Context Window</span>
+            <span class="param-value">1024</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Embed Dim</span>
+            <span class="param-value">768</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Layers</span>
+            <span class="param-value">12</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Heads</span>
+            <span class="param-value">12</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Batch Size</span>
+            <span class="param-value">32</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Optimizer</span>
+            <span class="param-value">AdamW</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Weight Decay</span>
+            <span class="param-value">0.01</span>
+        </div>
+        <div class="param-row">
+            <span class="param-label">Precision</span>
+            <span class="param-value">Mixed FP16</span>
+        </div>
+    </aside>
+
+    <!-- Center: Charts -->
+    <section class="charts-panel">
+        <div class="card" style="flex: 2;">
+            <div class="card-header">
+                <span>Training Loss</span>
+                <div style="font-size:0.75rem; display:flex; gap:10px;">
+                    <span style="color:var(--chart-line-loss)">● Train Loss</span>
+                    <span style="color:var(--accent-primary)">● Val Loss</span>
+                </div>
+            </div>
+            <div class="chart-container">
+                <canvas id="lossChart"></canvas>
+            </div>
+        </div>
+        <div class="card" style="flex: 1;">
+            <div class="card-header">
+                <span>Gradient Norm</span>
+            </div>
+            <div class="chart-container">
+                <canvas id="gradChart"></canvas>
+            </div>
+        </div>
+    </section>
+
+    <!-- Right: Logs & System -->
+    <aside class="card logs-panel">
+        <div class="card-header">System Logs</div>
+        <div class="logs-content" id="logs-container">
+            <!-- Logs will be injected here -->
+            <div class="log-entry"><span class="log-time">10:00:01</span> <span class="log-info">System initialized.</span></div>
+            <div class="log-entry"><span class="log-time">10:00:02</span> <span class="log-info">Model weights loaded from checkpoint.</span></div>
+            <div class="log-entry"><span class="log-time">10:00:05</span> <span class="log-info">Ready to start training.</span></div>
+        </div>
+        <div class="system-resources">
+            <div class="resource-row">
+                <div class="resource-label">
+                    <span>GPU Usage (CUDA:0)</span>
+                    <span id="res-gpu-text">0%</span>
+                </div>
+                <div class="progress-bg">
+                    <div class="progress-fill gpu" id="res-gpu-bar"></div>
+                </div>
+            </div>
+            <div class="resource-row">
+                <div class="resource-label">
+                    <span>VRAM Usage</span>
+                    <span id="res-vram-text">0 / 24 GB</span>
+                </div>
+                <div class="progress-bg">
+                    <div class="progress-fill vram" id="res-vram-bar"></div>
+                </div>
+            </div>
+            <div class="resource-row">
+                <div class="resource-label">
+                    <span>GPU Temperature</span>
+                    <span id="res-temp-text">34°C</span>
+                </div>
+                <div class="progress-bg">
+                    <div class="progress-fill temp" id="res-temp-bar"></div>
+                </div>
+            </div>
+        </div>
+    </aside>
+</main>
+
+<div id="toast-container"></div>
+
+<script>
+    /* --- Configuration & State --- */
+    const CONFIG = {
+        maxEpochs: 10,
+        initialLoss: 4.5,
+        targetLoss: 1.2,
+        batchSize: 32,
+        updateInterval: 1000, // ms between simulated steps
+        chartPoints: 50
+    };
+
+    let state = {
+        isTraining: false,
+        epoch: 0,
+        step: 0,
+        loss: CONFIG.initialLoss,
+        lr: 0.0001,
+        tokensPerSec: 0,
+        gpuUsage: 0,
+        vramUsage: 0,
+        temperature: 35
+    };
+
+    let intervalId = null;
+    let chartInstances = {};
+
+    /* --- DOM Elements --- */
+    const els = {
+        btnStart: document.getElementById('btn-start'),
+        btnStop: document.getElementById('btn-stop'),
+        btnSave: document.getElementById('btn-save'),
+        statusText: document.getElementById('status-text'),
+        statusBadge: document.getElementById('status-badge'),
+        statusDot: document.getElementById('status-dot'),
+        valEpoch: document.getElementById('val-epoch'),
+        valLoss: document.getElementById('val-loss'),
+        valLr: document.getElementById('val-lr'),
+        valSpeed: document.getElementById('val-speed'),
+        logs: document.getElementById('logs-container'),
+        resGpuText: document.getElementById('res-gpu-text'),
+        resGpuBar: document.getElementById('res-gpu-bar'),
+        resVramText: document.getElementById('res-vram-text'),
+        resVramBar: document.getElementById('res-vram-bar'),
+        resTempText: document.getElementById('res-temp-text'),
+        resTempBar: document.getElementById('res-temp-bar')
+    };
+
+    /* --- Toast System --- */
+    function showToast(message, type = 'info') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className = 'toast';
+        
+        let icon = '';
+        if(type === 'success') icon = '<svg width="20" height="20" fill="#238636" viewBox="0 0 16 16"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0z"/></svg>';
+        else icon = '<svg width="20" height="20" fill="#58a6ff" viewBox="0 0 16 16"><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16zm.93-9.412-1 4.705c-.07.34.029.533.304.533.194 0 .487-.07.686-.246l-.088.416c-.287.346-.92.598-1.465.598-.703 0-1.002-.422-.808-1.319l.738-3.468c.064-.293.006-.399-.287-.47l-.451-.081.082-.381 2.29-.287zM8 5.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2z"/></svg>';
+
+        toast.innerHTML = `${icon}<span>${message}</span>`;
+        container.appendChild(toast);
+
+        // Animate in
+        requestAnimationFrame(() => toast.classList.add('visible'));
+
+        // Remove after 3s
+        setTimeout(() => {
+            toast.classList.remove('visible');
+            setTimeout(() => toast.remove(), 300);
+        }, 3000);
+    }
+
+    /* --- Logging System --- */
+    function addLog(msg, type = 'info') {
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        
+        const now = new Date();
+        const timeStr = now.toTimeString().split(' ')[0];
+        
+        const typeClass = type === 'warn' ? 'log-warn' : type === 'error' ? 'log-error' : 'log-info';
+        
+        entry.innerHTML = `<span class="log-time">${timeStr}</span> <span class="${typeClass}">${msg}</span>`;
+        els.logs.prepend(entry);
+        
+        // Keep logs clean
+        if (els.logs.children.length > 50) {
+            els.logs.lastElementChild.remove();
+        }
+    }
+
+    /* --- Charting (Simple Canvas Implementation) --- */
+    class LineChart {
+        constructor(canvasId, color, secondaryColor = null) {
+            this.canvas = document.getElementById(canvasId);
+            this.ctx = this.canvas.getContext('2d');
+            this.color = color;
+            this.secondaryColor = secondaryColor;
+            this.dataPoints = [];
+            this.secondaryDataPoints = [];
+            this.maxPoints = CONFIG.chartPoints;
+            
+            // Handle high DPI
+            const dpr = window.devicePixelRatio || 1;
+            const rect = this.canvas.getBoundingClientRect();
+            this.canvas.width = rect.width * dpr;
+            this.canvas.height = rect.height * dpr;
+            this.ctx.scale(dpr, dpr);
+            this.width = rect.width;
+            this.height = rect.height;
+            
+            window.addEventListener('resize', () => {
+                const rect = this.canvas.getBoundingClientRect();
+                this.canvas.width = rect.width * dpr;
+                this.canvas.height = rect.height * dpr;
+                this.ctx.scale(dpr, dpr);
+                this.width = rect.width;
+                this.height = rect.height;
+                this.draw();
+            });
+        }
+
+        addData(val, val2 = null) {
+            this.dataPoints.push(val);
+            if (val2 !== null) this.secondaryDataPoints.push(val2);
+            
+            if (this.dataPoints.length > this.maxPoints) {
+                this.dataPoints.shift();
+                this.secondaryDataPoints.shift();
+            }
+            this.draw();
+        }
+
+        reset() {
+            this.dataPoints = [];
+            this.secondaryDataPoints = [];
+            this.draw();
+        }
+
+        draw() {
+            const ctx = this.ctx;
+            const w = this.width;
+            const h = this.height;
+            const padding = 10;
+
+            ctx.clearRect(0, 0, w, h);
+
+            // Grid lines
+            ctx.strokeStyle = '#30363d';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, h/2); ctx.lineTo(w, h/2);
+            ctx.moveTo(0, h/4); ctx.lineTo(w, h/4);
+            ctx.moveTo(0, 3*h/4); ctx.lineTo(w, 3*h/4);
+            ctx.stroke();
+
+            if (this.dataPoints.length < 2) return;
+
+            const min = Math.min(...this.dataPoints, ...this.secondaryDataPoints) * 0.9;
+            const max = Math.max(...this.dataPoints, ...this.secondaryDataPoints) * 1.1;
+            const range = max - min || 1;
+
+            const getX = (i) => (i / (this.maxPoints - 1)) * w;
+            const getY = (v) => h - ((v - min) / range) * h;
+
+            // Draw Line Function
+            const drawLine = (data, color) => {
+                ctx.beginPath();
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 2;
+                ctx.lineJoin = 'round';
+                
+                data.forEach((val, i) => {
+                    const x = getX(i); // Start from left
+                    const y = getY(val);
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                });
+                ctx.stroke();
+                
+                // Fill area under line
+                ctx.lineTo(getX(data.length - 1), h);
+                ctx.lineTo(getX(0), h);
+                ctx.closePath();
+                ctx.fillStyle = color + '22'; // low opacity hex
+                ctx.fill();
+            };
+
+            drawLine(this.dataPoints, this.color);
+            if (this.secondaryColor && this.secondaryDataPoints.length > 0) {
+                drawLine(this.secondaryDataPoints, this.secondaryColor);
+            }
+        }
+    }
+
+    /* --- Simulation Logic --- */
+    function startSimulation() {
+        if (state.isTraining) return;
+        state.isTraining = true;
+        
+        // UI Updates
+        els.btnStart.style.display = 'none';
+        els.btnStop.style.display = 'flex';
+        els.statusText.textContent = 'Training...';
+        els.statusDot.style.backgroundColor = 'var(--accent-secondary)';
+        els.statusDot.style.animation = 'pulse 1s infinite';
+        els.statusBadge.style.borderColor = 'rgba(35, 134, 54, 0.3)';
+        els.statusBadge.style.color = 'var(--accent-secondary)';
+        
+        addLog('Training job started.', 'info');
+        
+        // Reset charts if starting fresh
+        if(state.epoch === 0) {
+            chartInstances.loss.reset();
+        }
+
+        intervalId = setInterval(() => {
+            updateStep();
+        }, CONFIG.updateInterval);
+    }
+
+    function stopSimulation() {
+        if (!state.isTraining) return;
+        state.isTraining = false;
+        clearInterval(intervalId);
+        
+        // UI Updates
+        els.btnStart.style.display = 'flex';
+        els.btnStop.style.display = 'none';
+        els.statusText.textContent = 'Paused';
+        els.statusDot.style.backgroundColor = 'var(--accent-warning)';
+        els.statusDot.style.animation = 'none';
+        els.statusBadge.style.borderColor = 'rgba(210, 153, 34, 0.3)';
+        els.statusBadge.style.color = 'var(--accent-warning)';
+        
+        addLog('Training paused by user.', 'warn');
+        
+        // Drop simulated load
+        state.gpuUsage = 2;
+        state.tokensPerSec = 0;
+        updateResources();
+    }
+
+    function saveModel() {
+        if (state.isTraining) {
+            showToast('Cannot save while training is active.', 'error');
+            addLog('Save failed: Training in progress.', 'error');
+            return;
+        }
+        
+        showToast('Model checkpoint saved successfully.', 'success');
+        addLog('Model weights saved to ./checkpoints/model_epoch_9.bin', 'success');
+    }
+
+    function updateStep() {
+        // Increment logic
+        state.step++;
+        if (state.step % 20 === 0) {
+            state.epoch++;
+            if (state.epoch > CONFIG.maxEpochs) {
+                finishTraining();
+                return;
+            }
+            addLog(`Epoch ${state.epoch}/${CONFIG.maxEpochs} started.`);
+            // LR decay
+            state.lr = state.lr * 0.95;
+        }
+
+        // Simulate Loss curve (noise + decay)
+        const noise = (Math.random() - 0.5) * 0.1;
+        const decay = Math.max(0, (CONFIG.initialLoss - CONFIG.targetLoss) * (1 - state.epoch/CONFIG.maxEpoch));
+        state.loss = CONFIG.targetLoss + decay + noise;
+
+        // Simulate Speed
+        state.tokensPerSec = Math.floor(25000 + (Math.random() * 5000));
+
+        // Update UI text
+        els.valEpoch.textContent = `${state.epoch}/${CONFIG.maxEpochs}`;
+        els.valLoss.textContent = state.loss.toFixed(4);
+        els.valLr.textContent = state.lr.toExponential(4);
+        els.valSpeed.textContent = state.tokensPerSec.toLocaleString();
+
+        // Update Charts
+        // Loss Chart: Primary=Train, Secondary=Val
+        const valLoss = state.loss + (Math.random() * 0.1); 
+        chartInstances.loss.addData(state.loss, valLoss);
+        
+        // Gradient Norm Chart
+        const gradNorm = Math.random() * 2 + 0.5;
+        chartInstances.grad.addData(gradNorm);
+
+        // Update Resources (Simulation)
+        state.gpuUsage = 85 + Math.random() * 10;
+        state.vramUsage = 18 + Math.random(); // GB out of 24
+        state.temperature = 72 + Math.random() * 5;
+        updateResources();
+    }
+
+    function updateResources() {
+        els.resGpuText.textContent = Math.floor(state.gpuUsage) + '%';
+        els.resGpuBar.style.width = state.gpuUsage + '%';
+
+        els.resVramText.textContent = state.vramUsage.toFixed(1) + ' / 24 GB';
+        els.resVramBar.style.width = (state.vramUsage / 24 * 100) + '%';
+
+        els.resTempText.textContent = Math.floor(state.temperature) + '°C';
+        els.resTempBar.style.width = ((state.temperature - 30) / 80 * 100) + '%'; // Scale 30C-110C
+        
+        // Colorize Temp
+        if(state.temperature > 85) els.resTempBar.style.background = 'var(--accent-danger)';
+        else els.resTempBar.style.background = 'linear-gradient(90deg, #da3633, #f85149)';
+    }
+
+    function finishTraining() {
+        stopSimulation();
+        els.statusText.textContent = 'Completed';
+        els.statusDot.style.backgroundColor = 'var(--accent-primary)';
+        els.statusDot.style.animation = 'none';
+        els.statusBadge.style.color = 'var(--accent-primary)';
+        addLog('Training completed successfully!', 'success');
+        showToast('Training Finished! Final Loss: ' + state.loss.toFixed(4), 'success');
+    }
+
+    /* --- Initialization --- */
+    window.onload = () => {
+        // Initialize Charts
+        chartInstances.loss = new LineChart('lossChart', '#f78166', '#58a6ff');
+        chartInstances.grad = new LineChart('gradChart', '#a371f7');
+        
+        // Fill charts with some initial empty data
+        for(let i=0; i<CONFIG.chartPoints; i++) {
+            chartInstances.loss.addData(null, null);
+            chartInstances.grad.addData(null);
+        }
+
+        // Event Listeners
+        els.btnStart.addEventListener('click', startSimulation);
+        els.btnStop.addEventListener('click', stopSimulation);
+        els.btnSave.addEventListener('click', saveModel);
+    };
+
+</script>
+</body>
+</html>
